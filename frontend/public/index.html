@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width,initial-scale=1" />
+		<title>Product Catalog</title>
+		<style>
+			:root{
+				--bg:#0f1724; --card:#0b1320; --muted:#98a0b3; --accent:#7c5cff; --glass: rgba(255,255,255,0.03);
+			}
+			*{box-sizing:border-box}
+			body{margin:0;font-family:Inter,ui-sans-serif,system-ui,Segoe UI,Roboto,"Helvetica Neue",Arial;background:linear-gradient(180deg,#071028 0%, #071a2f 100%);color:#e6eef8}
+			header{display:flex;align-items:center;justify-content:space-between;padding:28px 32px}
+			.brand{display:flex;gap:12px;align-items:center}
+			.logo{width:48px;height:48px;border-radius:10px;background:linear-gradient(135deg,var(--accent),#4ec8c8);display:flex;align-items:center;justify-content:center;font-weight:700;color:#071028}
+			h1{font-size:20px;margin:0}
+			p.lead{margin:0;color:var(--muted);font-size:13px}
+
+			.container{max-width:1100px;margin:20px auto;padding:24px}
+
+			.controls{display:flex;gap:12px;align-items:center;margin-bottom:18px}
+			.search{flex:1;display:flex;background:var(--glass);padding:8px;border-radius:10px}
+			.search input{flex:1;background:transparent;border:0;color:inherit;padding:8px;font-size:14px}
+			.btn{background:var(--accent);color:#071028;padding:10px 14px;border-radius:10px;border:0;font-weight:600;cursor:pointer}
+			.btn.ghost{background:transparent;border:1px solid rgba(255,255,255,0.06);color:var(--muted)}
+
+			.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:16px}
+			.card{background:linear-gradient(180deg, rgba(255,255,255,0.02), transparent);border-radius:12px;padding:16px;box-shadow:0 6px 18px rgba(2,6,23,0.6);border:1px solid rgba(255,255,255,0.03)}
+			.card h3{margin:0 0 6px 0}
+			.meta{font-size:13px;color:var(--muted);margin-bottom:12px}
+			.price{font-weight:700;color:#b7ffcf}
+			.card .row{display:flex;justify-content:space-between;align-items:center}
+			.actions{display:flex;gap:8px}
+			.small{padding:6px 8px;font-size:13px;border-radius:8px}
+
+			/* modal */
+			.modal-backdrop{position:fixed;inset:0;background:linear-gradient(90deg,rgba(2,6,23,0.6),rgba(2,6,23,0.85));display:none;align-items:center;justify-content:center;padding:24px}
+			.modal{background:#071427;border-radius:12px;padding:20px;max-width:720px;width:100%;box-shadow:0 10px 30px rgba(2,6,23,0.6);border:1px solid rgba(255,255,255,0.04)}
+			.form-row{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px}
+			label{font-size:13px;color:var(--muted);display:block;margin-bottom:6px}
+			input,textarea{width:100%;padding:10px;border-radius:8px;border:1px solid rgba(255,255,255,0.04);background:transparent;color:inherit}
+			textarea{min-height:80px;resize:vertical}
+
+			footer{color:var(--muted);text-align:center;margin-top:28px;padding:20px}
+
+			@media (max-width:640px){.form-row{grid-template-columns:1fr}.brand h1{font-size:16px}}
+		</style>
+	</head>
+	<body>
+		<header>
+			<div class="brand"><div class="logo">PW</div><div><h1>Product Warehouse</h1><p class="lead">Manage products — powered by your FastAPI backend</p></div></div>
+			<div style="display:flex;gap:12px;align-items:center">
+				<button id="refreshBtn" class="btn ghost">Refresh</button>
+				<button id="addBtn" class="btn">Add Product</button>
+			</div>
+		</header>
+
+		<div class="container">
+			<div class="controls">
+				<div class="search"><input id="search" placeholder="Search products by name or description..." /></div>
+				<select id="sort" class="ghost small" style="background:var(--glass);color:var(--muted);border-radius:10px;padding:8px;border:0">
+					<option value="">Sort</option>
+					<option value="price_asc">Price ↑</option>
+					<option value="price_desc">Price ↓</option>
+					<option value="qty_asc">Qty ↑</option>
+					<option value="qty_desc">Qty ↓</option>
+				</select>
+			</div>
+
+			<div id="grid" class="grid"></div>
+
+			<footer>Built to work with endpoints: <code>/products</code>, <code>/product</code></footer>
+		</div>
+
+		<div id="modalBackdrop" class="modal-backdrop">
+			<div class="modal">
+				<h2 id="modalTitle">Add product</h2>
+				<div style="margin-top:12px">
+					<div class="form-row">
+						<div>
+							<label for="pId">ID</label>
+							<input id="pId" type="number" />
+						</div>
+						<div>
+							<label for="pName">Name</label>
+							<input id="pName" />
+						</div>
+					</div>
+					<div class="form-row">
+						<div>
+							<label for="pPrice">Price</label>
+							<input id="pPrice" type="number" step="0.01" />
+						</div>
+						<div>
+							<label for="pQty">Quantity</label>
+							<input id="pQty" type="number" />
+						</div>
+					</div>
+					<div style="margin-bottom:12px">
+						<label for="pDesc">Description</label>
+						<textarea id="pDesc"></textarea>
+					</div>
+					<div style="display:flex;gap:8px;justify-content:flex-end">
+						<button id="cancelBtn" class="btn ghost small">Cancel</button>
+						<button id="saveBtn" class="btn small">Save</button>
+					</div>
+				</div>
+			</div>
+		</div>
+
+		<script>
+			const API = window.location.hostname === 'localhost' ? 'http://127.0.0.1:8000' : window.location.origin;
+			let products = [];
+			const grid = document.getElementById('grid');
+			const search = document.getElementById('search');
+			const sort = document.getElementById('sort');
+
+			async function fetchProducts(){
+				try{
+					const res = await fetch(API + '/products');
+					products = await res.json();
+					renderGrid();
+				}catch(e){console.error(e);alert('Could not reach backend at '+API)}
+			}
+
+			function renderGrid(){
+				const q = search.value.trim().toLowerCase();
+				let list = products.slice();
+				if(q){list = list.filter(p=> (p.name||'').toLowerCase().includes(q) || (p.description||'').toLowerCase().includes(q));}
+				const s = sort.value;
+				if(s==='price_asc') list.sort((a,b)=>a.price-b.price);
+				if(s==='price_desc') list.sort((a,b)=>b.price-a.price);
+				if(s==='qty_asc') list.sort((a,b)=>a.quantity-b.quantity);
+				if(s==='qty_desc') list.sort((a,b)=>b.quantity-a.quantity);
+
+				grid.innerHTML = list.map(p=>`<div class="card">
+						<h3>${escape(p.name)} <span style="font-weight:500;color:var(--muted);font-size:13px">#${p.id}</span></h3>
+						<div class="meta">${escape(p.description)}</div>
+						<div class="row"><div class="price">$${Number(p.price).toFixed(2)}</div><div class="meta">Qty: ${p.quantity}</div></div>
+						<div style="margin-top:12px" class="actions">
+							<button class="small btn ghost" onclick="onEdit(${p.id})">Edit</button>
+							<button class="small btn" style="background:#ff6b6b;color:#08121a" onclick="onDelete(${p.id})">Delete</button>
+						</div>
+					</div>`).join('');
+			}
+
+			function escape(s){return (s||'').toString().replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+
+			// modal
+			const modalBackdrop = document.getElementById('modalBackdrop');
+			const modalTitle = document.getElementById('modalTitle');
+			const pId = document.getElementById('pId');
+			const pName = document.getElementById('pName');
+			const pDesc = document.getElementById('pDesc');
+			const pPrice = document.getElementById('pPrice');
+			const pQty = document.getElementById('pQty');
+			let editingId = null;
+
+			document.getElementById('addBtn').addEventListener('click', ()=>{openModal();});
+			document.getElementById('refreshBtn').addEventListener('click', fetchProducts);
+			document.getElementById('cancelBtn').addEventListener('click', closeModal);
+			document.getElementById('saveBtn').addEventListener('click', saveProduct);
+			search.addEventListener('input', renderGrid);
+			sort.addEventListener('change', renderGrid);
+
+			function openModal(product){
+				modalBackdrop.style.display='flex';
+				if(product){
+					modalTitle.textContent='Edit product';
+					pId.value = product.id; pName.value = product.name; pDesc.value = product.description; pPrice.value = product.price; pQty.value = product.quantity; editingId = product.id; pId.disabled=true;
+				}else{
+					modalTitle.textContent='Add product';
+					pId.value=''; pName.value=''; pDesc.value=''; pPrice.value=''; pQty.value=''; editingId = null; pId.disabled=false;
+				}
+			}
+			function closeModal(){modalBackdrop.style.display='none'}
+
+			async function saveProduct(){
+				const data = {id: Number(pId.value), name: pName.value, description: pDesc.value, price: Number(pPrice.value), quantity: Number(pQty.value)};
+				try{
+					if(editingId){
+						const res = await fetch(API + '/product?id=' + encodeURIComponent(editingId), {method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify(data)});
+						const txt = await res.text();
+						alert(txt);
+					}else{
+						const res = await fetch(API + '/product', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(data)});
+						const body = await res.json();
+						if(body && body.id!==undefined) alert('Created product id '+body.id);
+					}
+					closeModal(); fetchProducts();
+				}catch(e){console.error(e);alert('Save failed')}
+			}
+
+			async function onEdit(id){
+				try{const res = await fetch(API + '/product/' + id); const p = await res.json(); openModal(p);}catch(e){alert('Could not load product')}
+			}
+
+			async function onDelete(id){
+				if(!confirm('Delete product #' + id + '?')) return;
+				try{
+					const res = await fetch(API + '/product?id=' + encodeURIComponent(id), {method:'DELETE'});
+					const txt = await res.text();
+					alert(txt||'Deleted');
+					fetchProducts();
+				}catch(e){console.error(e);alert('Delete failed')}
+			}
+
+			// boot
+			fetchProducts();
+		</script>
+	</body>
+</html>
